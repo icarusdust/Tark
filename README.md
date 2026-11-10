@@ -191,6 +191,7 @@ Set these in `server/.env`:
 | `DATABASE_URL` | your PostgreSQL connection string |
 | `PUBLIC_URL` | your public https address; used in email links and the tracking image |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | your provider's SMTP (Postmark, Resend, Amazon SES, Mailgun…) |
+| `BREVO_API_KEY` | send through Brevo's http api instead of smtp (for hosts that block smtp, e.g. railway's cheaper plans). `MAIL_FROM` must be a sender verified in Brevo |
 | `MAIL_FROM` | an address on a domain where you've set up **SPF and DKIM**. Without them, invoices will land in spam. |
 
 Run it behind HTTPS. In production, cookies are marked `Secure` and the app trusts one proxy hop.

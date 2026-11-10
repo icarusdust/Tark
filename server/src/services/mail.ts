@@ -13,7 +13,10 @@ const transport = host
     })
   : null;
 
-export const mailConfigured = () => !!transport;
+// railway & co block smtp on cheap plans, brevo's http api gets through
+const brevoKey = process.env.BREVO_API_KEY;
+
+export const mailConfigured = () => !!(brevoKey || transport);
 
 export interface OutgoingMail {
   from: string;
@@ -26,7 +29,33 @@ export interface OutgoingMail {
   text: string;
 }
 
+// '"Name" <a@b.c>' -> { name, email }
+function party(s: string) {
+  const m = s.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  return m ? { name: m[1].trim() || undefined, email: m[2].trim() } : { email: s.trim() };
+}
+const list = (s?: string) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean).map(party) : undefined);
+
+async function sendViaBrevo(mail: OutgoingMail) {
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': brevoKey!, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      sender: party(mail.from),
+      to: list(mail.to),
+      cc: list(mail.cc),
+      bcc: list(mail.bcc),
+      replyTo: mail.replyTo ? party(mail.replyTo) : undefined,
+      subject: mail.subject,
+      htmlContent: mail.html,
+      textContent: mail.text,
+    }),
+  });
+  if (!res.ok) throw new Error(`brevo ${res.status}: ${await res.text()}`);
+}
+
 export async function sendMail(mail: OutgoingMail) {
+  if (brevoKey) return sendViaBrevo(mail);
   if (!transport) {
     console.log(`\n✉  Email (SMTP_HOST not set, printing instead)\nTo: ${mail.to}${mail.cc ? `\nCc: ${mail.cc}` : ''}\nSubject: ${mail.subject}\n\n${mail.text}\n`);
     return;

@@ -2,9 +2,9 @@
 FROM node:22-bookworm-slim
 
 WORKDIR /app
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # prisma picks its engine by the openssl it finds at install time - slim has none, so it guesses wrong
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # deps first so code changes don't redo the install
 COPY package.json package-lock.json* ./
