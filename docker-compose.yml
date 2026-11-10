@@ -1,0 +1,25 @@
+name: smartbills
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: smartbills
+      POSTGRES_PASSWORD: smartbills
+      POSTGRES_DB: smartbills
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # Catches every email the app sends in development. Inbox: http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  pgdata:

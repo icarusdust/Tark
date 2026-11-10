@@ -1,0 +1,138 @@
+import nodemailer from 'nodemailer';
+import { T, TEMPLATES, companyBanks, invoiceColor, calcTotals, dateText, dueDate, money, type Invoice } from '@smartbills/shared';
+
+// smtp from .env (mailpit in dev). no SMTP_HOST -> just log to console
+const host = process.env.SMTP_HOST;
+const port = Number(process.env.SMTP_PORT ?? 587);
+const transport = host
+  ? nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? '' } : undefined,
+    })
+  : null;
+
+export const mailConfigured = () => !!transport;
+
+export interface OutgoingMail {
+  from: string;
+  replyTo?: string;
+  to: string;
+  cc?: string;
+  bcc?: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+export async function sendMail(mail: OutgoingMail) {
+  if (!transport) {
+    console.log(`\n✉  Email (SMTP_HOST not set, printing instead)\nTo: ${mail.to}${mail.cc ? `\nCc: ${mail.cc}` : ''}\nSubject: ${mail.subject}\n\n${mail.text}\n`);
+    return;
+  }
+  await transport.sendMail(mail);
+}
+
+export const publicUrl = () => (process.env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, '');
+
+// 'X via SmartBills <invoices@domain>', replies go to the company
+export function senderHeader(companyName: string) {
+  const address = process.env.MAIL_FROM ?? 'invoices@smartbills.local';
+  const name = `${companyName} via SmartBills`.replace(/["\\\r\n]/g, '');
+  return `"${name}" <${address}>`;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const paragraphs = (s: string) =>
+  s.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+
+export function renderInvoiceEmail(opts: { invoice: Invoice; subject: string; message: string; token: string; baseUrl: string }) {
+  const { invoice: inv, message, token, baseUrl } = opts;
+  const lang = inv.language ?? 'en';
+  const t = T[lang];
+  const credit = inv.kind === 'credit';
+  const quote = inv.kind === 'quote';
+  const noPay = credit || quote;
+  const from = inv.from!;
+  const accent = invoiceColor(inv);
+  const tpl = TEMPLATES[inv.template] ?? TEMPLATES.classic;
+  const greeting = lang === 'et' ? tpl.greetingEt : tpl.greeting;
+  const totals = calcTotals(inv);
+  const paid = inv.status === 'paid';
+  const amount = money(credit ? -totals.totalCents : paid || quote ? totals.totalCents : totals.dueCents, inv.currency, lang);
+  const due = inv.terms ? dateText(dueDate(inv.issued, inv.terms), lang) : t.onReceipt;
+  const viewUrl = `${baseUrl}/i/${token}`;
+  const pixelUrl = `${baseUrl}/t/o/${token}.gif`;
+  const banks = noPay ? [] : companyBanks(from).map((b) => [b.bank, b.iban && `IBAN ${b.iban}`, b.swift && `BIC ${b.swift}`].filter(Boolean).join(' · '));
+  const amountLabel = credit ? t.creditAmount : quote ? t.quoteAmount : paid ? t.totalPaidEmail : t.amountDue;
+  const docLabel = credit ? t.creditNote : quote ? t.quote : inv.prepayment ? t.prepaymentInvoice : t.invoice;
+  const button = quote ? t.viewQuote : `${credit ? t.viewCredit : t.viewInvoice} ${inv.number ?? ''}`.trim();
+  const reference = inv.reference ?? inv.number ?? '';
+  const rightCell = credit
+    ? (inv.creditFor?.number ? `<div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6a7083">${esc(t.invoice)}</div><div style="font-size:15px;font-weight:600">${esc(inv.creditFor.number)}</div>` : '')
+    : `<div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6a7083">${esc(quote ? t.validUntil : t.due)}</div><div style="font-size:15px;font-weight:600">${esc(quote ? dateText(dueDate(inv.issued, inv.terms), lang) : due)}</div>`;
+
+  const html = `<!doctype html>
+<html lang="${lang}"><body style="margin:0;padding:0;background:#eef0f5">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef0f5;padding:32px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1d28">
+<tr><td style="height:6px;background:${accent}"></td></tr>
+${greeting && !credit ? `<tr><td style="padding:10px 32px;background:${tpl.band};color:#ffffff;font-size:13px;font-weight:600;letter-spacing:.02em">${esc(greeting)}</td></tr>` : ''}
+<tr><td style="padding:28px 32px 8px">
+  ${from.logoUrl ? `<img src="${baseUrl}${from.logoUrl}" alt="${esc(from.name)}" height="48" style="display:block;max-height:48px;max-width:200px;height:auto;width:auto;border:0;margin:0 0 12px">` : ''}
+  <div style="font-size:15px;font-weight:700">${esc(from.name)}</div>
+  <div style="font-size:13px;color:#6a7083">${esc(docLabel)} ${esc(inv.number ?? '')}</div>
+</td></tr>
+<tr><td style="padding:12px 32px 4px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f9;border-radius:8px">
+  <tr>
+    <td style="padding:16px 18px">
+      <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6a7083">${esc(amountLabel)}</div>
+      <div style="font-size:26px;font-weight:800;color:${accent}">${esc(amount)}</div>
+    </td>
+    <td style="padding:16px 18px" align="right">${rightCell}</td>
+  </tr></table>
+</td></tr>
+<tr><td style="padding:20px 32px 6px;font-size:15px;line-height:1.55">${paragraphs(message)}</td></tr>
+<tr><td style="padding:4px 32px 28px">
+  <a href="${viewUrl}" style="display:inline-block;background:${accent};color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px">${esc(button)}</a>
+</td></tr>
+<tr><td style="padding:16px 32px 24px;border-top:1px solid #e4e7ee;font-size:12px;color:#6a7083;line-height:1.5">
+  ${esc(from.name)}${from.address ? ` · ${esc(from.address).replace(/\n/g, ', ')}` : ''}<br>
+  ${banks.map((b) => `${esc(b)}<br>`).join('')}${noPay ? '' : `${esc(t.reference)}: ${esc(reference)}`}
+</td></tr>
+</table>
+</td></tr></table>
+<img src="${pixelUrl}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">
+</body></html>`;
+
+  const text = [
+    message,
+    '',
+    credit ? `${docLabel} ${inv.number}: ${amount}` : `${docLabel} ${inv.number}: ${amount}, ${t.due.toLowerCase()} ${due}`,
+    `${t.viewOnline}: ${viewUrl}`,
+    '',
+    ...(banks.length ? [t.payTo(from.name), ...banks.map((b) => `  ${b}`)] : []),
+    ...(noPay ? [] : [`${t.reference}: ${reference}`]),
+  ].join('\n');
+
+  return { html, text };
+}
+
+// always english
+export function renderResetEmail(name: string, link: string) {
+  const subject = 'Reset your SmartBills password';
+  const text = `Hi ${name},\n\nSomeone (hopefully you) asked to reset the password for your SmartBills account.\n\nChoose a new password: ${link}\n\nThe link works once, for 1 hour. If you didn't ask for this, ignore this email; your password stays the same.`;
+  const html = `<!doctype html><html><body style="margin:0;padding:32px 12px;background:#eef0f5">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border-radius:10px;overflow:hidden;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1d28">
+<tr><td style="height:6px;background:#3243c9"></td></tr>
+<tr><td style="padding:28px 32px 6px;font-size:20px;font-weight:700">Reset your password</td></tr>
+<tr><td style="padding:6px 32px 0;font-size:15px;line-height:1.55">Hi ${esc(name)}, someone (hopefully you) asked to reset the password for your SmartBills account.</td></tr>
+<tr><td style="padding:22px 32px 8px"><a href="${link}" style="display:inline-block;background:#3243c9;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px">Choose a new password</a></td></tr>
+<tr><td style="padding:10px 32px 26px;font-size:12px;color:#6a7083;line-height:1.5">The link works once, for 1 hour. If you didn’t ask for this, ignore this email; your password stays the same.</td></tr>
+</table></td></tr></table></body></html>`;
+  return { subject, text, html };
+}

@@ -1,0 +1,403 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum InvoiceStatus {
+  draft
+  sent
+  paid
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  companies    Company[]
+  memberships  CompanyMember[]
+  invitesSent  CompanyInvite[]
+  sessions     Session[]
+  resets       PasswordReset[]
+  auditEvents  AuditEvent[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+// cookie has a random token, only its sha256 is stored
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// one-time reset links (sha256 of the token)
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Company {
+  id         String    @id @default(cuid())
+  ownerId    String
+  owner      User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name       String
+  regNo      String    @default("")
+  vatNo      String    @default("")
+  address    String    @default("")
+  email      String    @default("")
+  phone      String    @default("")
+  web        String    @default("")
+  bank       String    @default("")
+  swift      String    @default("")
+  iban       String    @default("")
+  // [{ id, bank, iban, swift }], primary first. bank/iban/swift mirror the primary
+  bankAccounts Json    @default("[]")
+  currency   String    @default("EUR")
+  terms      Int       @default(14)
+  taxPct     Float     @default(0)
+  pricesIncludeVat Boolean @default(true)
+  prefix     String    @default("INV-")
+  // handed out on send
+  nextNumber Int       @default(1)
+  creditPrefix     String  @default("CN-")
+  nextCreditNumber Int     @default(1)
+  quotePrefix      String  @default("Q-")
+  nextQuoteNumber  Int     @default(1)
+  useReference     Boolean @default(true)
+  // en | et
+  language         String  @default("en")
+  // days relative to due date (-3 = 3 days before)
+  remindersOn      Boolean @default(false)
+  reminderDays     Int[]   @default([-3, 0, 7])
+  accent     String    @default("cobalt")
+  notes      String    @default("")
+  logoHash   String?
+  clients    Client[]
+  items      Item[]
+  invoices   Invoice[]
+  members    CompanyMember[]
+  invites    CompanyInvite[]
+  recurring  RecurringInvoice[]
+  audit      AuditEvent[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([ownerId])
+}
+
+// members other than the owner (owner = Company.ownerId)
+model CompanyMember {
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // admin | accountant | viewer
+  role      String
+  createdAt DateTime @default(now())
+
+  @@id([companyId, userId])
+  @@index([userId])
+}
+
+// invite link token, sha256 stored
+model CompanyInvite {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // lowercase, only this email can accept
+  email       String
+  // admin | accountant | viewer
+  role        String
+  tokenHash   String    @unique
+  invitedById String
+  invitedBy   User      @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([companyId])
+  @@index([email])
+}
+
+model Client {
+  id        String    @id @default(cuid())
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // company | person
+  kind      String    @default("company")
+  name      String
+  contact   String    @default("")
+  email     String    @default("")
+  address   String    @default("")
+  vat       String    @default("")
+  // en | et, '' = company default
+  language  String    @default("")
+  invoices  Invoice[]
+  recurring RecurringInvoice[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([companyId, name])
+}
+
+model Item {
+  id         String        @id @default(cuid())
+  companyId  String
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name       String
+  // normalised name, no duplicates per company
+  nameKey    String
+  unit       String        @default("")
+  priceCents Int           @default(0)
+  note       String        @default("")
+  // manual | invoice (auto-created from a line)
+  source     String        @default("manual")
+  trackStock Boolean       @default(false)
+  // can go negative
+  stockQty   Float         @default(0)
+  // null = no warning
+  lowStockAt Float?
+  // avg purchase price, cents excl vat
+  costCents  Int?
+  lines      InvoiceLine[]
+  stockMoves StockMove[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@unique([companyId, nameKey])
+}
+
+model Invoice {
+  id           String         @id @default(cuid())
+  companyId    String
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // invoice | credit | quote
+  kind         String         @default("invoice")
+  // quote answer (online or recorded manually)
+  acceptedAt   DateTime?
+  declinedAt   DateTime?
+  decidedBy    String         @default("")
+  decisionNote String         @default("")
+  // prepayment + final invoices point back to the quote
+  quoteId      String?
+  quote        Invoice?       @relation("FromQuote", fields: [quoteId], references: [id], onDelete: SetNull)
+  fromQuote    Invoice[]      @relation("FromQuote")
+  prepayment   Boolean        @default(false)
+  // prepayments deducted on the final invoice (incl vat)
+  prepaidCents Int            @default(0)
+  creditForId  String?
+  creditFor    Invoice?       @relation("CreditNotes", fields: [creditForId], references: [id], onDelete: SetNull)
+  creditNotes  Invoice[]      @relation("CreditNotes")
+  // issued credit notes, deducted from dueCents
+  creditedCents Int           @default(0)
+  // viitenumber
+  reference    String?
+  // en | et
+  language     String         @default("en")
+  remindersPaused Boolean     @default(false)
+  recurringId  String?
+  recurring    RecurringInvoice? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
+  number       String?
+  status       InvoiceStatus  @default(draft)
+  currency     String         @default("EUR")
+  issued       DateTime       @db.Date
+  terms        Int            @default(14)
+  clientId     String?
+  client       Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  // frozen on send
+  fromSnapshot Json?
+  toSnapshot   Json?
+  discountPct  Float          @default(0)
+  taxPct       Float          @default(0)
+  // false on old invoices so their amounts don't change
+  pricesIncludeVat Boolean    @default(false)
+  paidCents    Int            @default(0)
+  accent       String         @default("cobalt")
+  // classic | christmas | halloween | womens-day | estonia
+  template     String         @default("classic")
+  notes        String         @default("")
+  // cached totals, recalculated on every write
+  totalCents   Int            @default(0)
+  dueCents     Int            @default(0)
+  lines        InvoiceLine[]
+  emails       InvoiceEmail[]
+  events       InvoiceEvent[]
+  sentAt       DateTime?
+  paidAt       DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+  @@index([clientId])
+  @@index([creditForId])
+  @@index([recurringId])
+  @@index([quoteId])
+}
+
+model InvoiceLine {
+  id          String  @id
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  position    Int
+  itemId      String?
+  item        Item?   @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  description String  @default("")
+  qty         Float   @default(1)
+  rateCents   Int     @default(0)
+  // parent line id (one level)
+  parentId    String?
+
+  @@index([invoiceId, position])
+  @@index([itemId])
+}
+
+// token is used in the open pixel + view link
+model InvoiceEmail {
+  id            String         @id @default(cuid())
+  invoiceId     String
+  invoice       Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  token         String         @unique
+  // invoice | reminder
+  kind          String         @default("invoice")
+  // reminders: schedule day, unique per invoice so each goes once
+  reminderDay   Int?
+  to            String
+  cc            String         @default("")
+  subject       String
+  message       String
+  // sending | sent | failed
+  status        String         @default("sending")
+  error         String         @default("")
+  sentAt        DateTime?
+  firstOpenedAt DateTime?
+  lastOpenedAt  DateTime?
+  openCount     Int            @default(0)
+  firstViewedAt DateTime?
+  lastViewedAt  DateTime?
+  viewCount     Int            @default(0)
+  events        InvoiceEvent[]
+  createdAt     DateTime       @default(now())
+
+  @@unique([invoiceId, reminderDay])
+  @@index([invoiceId, createdAt])
+}
+
+// invoice timeline
+model InvoiceEvent {
+  id        String        @id @default(cuid())
+  invoiceId String
+  invoice   Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  emailId   String?
+  email     InvoiceEmail? @relation(fields: [emailId], references: [id], onDelete: SetNull)
+  type      String
+  detail    String        @default("")
+  // person or 'SmartBills', empty for opens/views
+  actor     String        @default("")
+  at        DateTime      @default(now())
+
+  @@index([invoiceId, at])
+}
+
+// content-addressed, old ones kept for sent invoices
+model Logo {
+  hash      String   @id
+  mime      String
+  data      Bytes
+  width     Int
+  height    Int
+  createdAt DateTime @default(now())
+}
+
+model RecurringInvoice {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId   String?
+  client     Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  // week | month | quarter | year
+  interval   String
+  // so 31 jan -> 28 feb -> 31 mar
+  anchorDay  Int
+  // null once finished
+  nextRun    DateTime? @db.Date
+  // null = no end
+  endAfter   Int?
+  runs       Int       @default(0)
+  // otherwise leave a draft
+  autoSend   Boolean   @default(false)
+  active     Boolean   @default(true)
+  // copied into each new invoice
+  template   Json
+  sourceNumber String?
+  lastRunAt  DateTime?
+  lastError  String    @default("")
+  invoices   Invoice[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([companyId])
+  @@index([active, nextRun])
+}
+
+// activity history
+model AuditEvent {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // as it was at the time
+  actor     String
+  action    String
+  // invoice | client | item | company | team | recurring | export
+  entity    String
+  entityId  String?
+  label     String   @default("")
+  detail    String   @default("")
+  at        DateTime @default(now())
+
+  @@index([companyId, at])
+  @@index([entityId, at])
+}
+
+// newest last, stockAfter = balance after
+model StockMove {
+  id         String   @id @default(cuid())
+  companyId  String
+  itemId     String
+  item       Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  // sale | return | receive | count | adjust
+  kind       String
+  // negative = out
+  qty        Float
+  stockAfter Float
+  // deliveries only
+  costCents  Int?
+  invoiceId  String?
+  // invoice no., supplier or reason
+  label      String   @default("")
+  note       String   @default("")
+  actor      String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([itemId, createdAt])
+  // each document moves stock once per item
+  @@unique([invoiceId, itemId, kind])
+}
