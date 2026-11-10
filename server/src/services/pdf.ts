@@ -5,17 +5,32 @@ import { publicUrl } from './mail.ts';
 
 // pdf = print view in headless chromium, logged in as the user. setup: npm run pdf:setup
 let browserPromise: Promise<Browser> | null = null;
+let busy = 0;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+// chromium is the memory hog - close it when no pdf has been made for a while (small hosts have ~0.5gb)
+const IDLE_MS = 2 * 60e3;
 
 async function browser(): Promise<Browser> {
   if (!browserPromise) {
     browserPromise = import('playwright')
-      .then(({ chromium }) => chromium.launch())
+      // /dev/shm is tiny in containers, chrome crashes without this
+      .then(({ chromium }) => chromium.launch({ args: ['--disable-dev-shm-usage', '--disable-gpu'] }))
       .catch((e) => {
         browserPromise = null;
         throw e;
       });
   }
   return browserPromise;
+}
+
+function closeWhenIdle() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (busy || !browserPromise) return;
+    const p = browserPromise;
+    browserPromise = null;
+    void p.then((b) => b.close()).catch(() => {});
+  }, IDLE_MS);
 }
 
 // defaults to PUBLIC_URL
@@ -58,9 +73,12 @@ export async function renderInvoicePdf(opts: {
   language?: Language;
 }) {
   let b: Browser;
+  busy++;
+  if (idleTimer) clearTimeout(idleTimer);
   try {
     b = await browser();
   } catch (e) {
+    busy--;
     console.error(e);
     throw new HttpError(500, 'PDF export needs Chromium. Run "npm run pdf:setup" in the smartbills folder, then restart the app.');
   }
@@ -93,5 +111,7 @@ export async function renderInvoicePdf(opts: {
     throw new HttpError(500, `Couldn’t create the PDF. Check that the app is reachable at ${base}.`);
   } finally {
     await context.close();
+    busy--;
+    closeWhenIdle();
   }
 }
