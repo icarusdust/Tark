@@ -269,7 +269,8 @@ textarea.in { resize: vertical; min-height: 62px; }
   .page-head .tools { margin-left: 0; width: 100%; }
   .page-head .tools .search { flex: 1; }
 }
-@media (max-width: 520px) { .lbl-hide { display: none; } .grid2 { grid-template-columns: 1fr; } }
+.lbl-mob { display: none; }
+@media (max-width: 520px) { .lbl-hide { display: none; } .lbl-mob { display: inline; } .grid2 { grid-template-columns: 1fr; } }
 
 /* accounts, companies, sending */
 a.btn { text-decoration: none; color: inherit; }

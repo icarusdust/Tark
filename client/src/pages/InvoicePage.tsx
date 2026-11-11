@@ -281,6 +281,7 @@ export function InvoicePage() {
   };
 
   // actions
+  const starting = create.isPending || createQuote.isPending;
   const newInvoice = () =>
     create.mutate(null, {
       onSuccess: (i) => { navigate(path(`invoices/${i.id}`)); setView('edit'); toast('New draft started'); },
@@ -407,9 +408,12 @@ export function InvoicePage() {
                 <Icon.repeat /><span className="lbl-hide">{inv.recurring?.active ? 'Repeats' : 'Repeat'}</span>
               </button>
             )}
-            <button type="button" className="btn" onClick={newInvoice} disabled={create.isPending}><Icon.plus /><span className="lbl-hide">New invoice</span></button>
-            <button type="button" className="btn" onClick={newQuote} disabled={createQuote.isPending} title="Start a quote: an offer the client can accept online">
-              <Icon.plus /><span className="lbl-hide">New quote</span>
+            {/* both locked while either runs - a second tap on a slow connection opened two drafts back to back */}
+            <button type="button" className="btn" onClick={newInvoice} disabled={starting}>
+              {create.isPending ? <span className="spin" aria-hidden="true" /> : <Icon.plus />}<span className="lbl-hide">New invoice</span><span className="lbl-mob">Invoice</span>
+            </button>
+            <button type="button" className="btn" onClick={newQuote} disabled={starting} title="Start a quote: an offer the client can accept online">
+              {createQuote.isPending ? <span className="spin" aria-hidden="true" /> : <Icon.plus />}<span className="lbl-hide">New quote</span><span className="lbl-mob">Quote</span>
             </button>
             {!locked && <ConfirmButton label="Delete draft" confirmLabel="Yes, delete" onConfirm={remove} />}
             <motion.button
