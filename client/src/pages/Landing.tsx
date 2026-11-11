@@ -15,7 +15,7 @@ const demoFrom: Company = {
   logoUrl: null,
   ...defaultCompanyFields(),
   id: 'demo',
-  name: 'Nihal Studio',
+  name: 'Niall Studio',
   address: 'Vabriku 12\n10412 Tallinn',
   email: 'billing@nihalstudio.example',
   bank: 'LHV Pank',
@@ -380,7 +380,7 @@ function ExportArt() {
   const play = usePlay();
   return (
     <motion.div className="art art-export" {...play} variants={stagger(0.22, 0.15)}>
-      <b>Nihal Studio, October 2026.zip</b>
+      <b>Niall Studio, October 2026.zip</b>
       <ul>
         <motion.li variants={drop}>invoices.csv</motion.li>
         <motion.li variants={drop}>lines.csv</motion.li>
@@ -564,7 +564,7 @@ function HistoryArt() {
 
 // switcher demo
 const demoCompanies = [
-  { id: '1', name: 'Nihal Studio', accent: 'cobalt' as const, invoices: 42 },
+  { id: '1', name: 'Niall Studio', accent: 'cobalt' as const, invoices: 42 },
   { id: '2', name: 'Saare Ceramics', accent: 'ember' as const, invoices: 9 },
   { id: '3', name: 'Lepp Consulting', accent: 'teal' as const, invoices: 17 },
 ];

@@ -37,7 +37,7 @@ npm run dev                           # API on :4100, app on http://localhost:51
 Open http://localhost:5173. Either create an account, or log in with the demo:
 
 - **Email:** `demo@smartbills.test` (owner of two companies)
-- **Email:** `accountant@smartbills.test` (accountant in Nihal Studio, to try roles)
+- **Email:** `accountant@smartbills.test` (accountant in Niall Studio, to try roles)
 - **Password:** `smartbills-demo` for both
 
 Emails you send land in **Mailpit** at http://localhost:8025. Opening one there should load the tracking image, and clicking "View invoice" records a view. The invoice in the app shows both within about 20 seconds.

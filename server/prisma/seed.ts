@@ -26,7 +26,7 @@ async function main() {
   const studio = await prisma.company.create({
     data: {
       ownerId: user.id,
-      name: 'Nihal Studio OÜ',
+      name: 'Niall Studio OÜ',
       regNo: '14829301',
       vatNo: 'EE102938475',
       address: 'Vabriku 12\n10412 Tallinn, Estonia',
@@ -126,7 +126,7 @@ async function main() {
       const email = await prisma.invoiceEmail.create({
         data: {
           invoiceId: created.id, token: randomUUID().replace(/-/g, ''), to: inv.client.email,
-          subject: `Invoice ${inv.number} from ${studio.name}`, message: 'Hi Eva,\n\nHere is this month’s invoice.\n\nThank you,\nNihal Studio',
+          subject: `Invoice ${inv.number} from ${studio.name}`, message: 'Hi Eva,\n\nHere is this month’s invoice.\n\nThank you,\nNiall Studio',
           status: 'sent', sentAt: hoursAgo(26), firstOpenedAt: hoursAgo(25), lastOpenedAt: hoursAgo(3), openCount: 3,
           firstViewedAt: hoursAgo(3), lastViewedAt: hoursAgo(3), viewCount: 1,
         },
@@ -177,13 +177,13 @@ async function main() {
   await prisma.client.create({ data: { companyId: shop.id, name: 'Kohvik Mäe', contact: 'Liis', email: 'liis@kohvikmae.example', address: 'Tallinna 2\nKuressaare' } });
   await prisma.item.create({ data: { companyId: shop.id, name: 'Stoneware mug, set of 6', nameKey: nameKey('Stoneware mug, set of 6'), unit: 'set', priceCents: 14400 } });
 
-  // accountant in nihal studio
+  // accountant in niall studio
   const accountant = await prisma.user.create({
     data: { name: 'Mari Raamat', email: 'accountant@smartbills.test', passwordHash: await hashPassword('smartbills-demo') },
   });
   await prisma.companyMember.create({ data: { companyId: studio.id, userId: accountant.id, role: 'accountant' } });
 
-  console.log('Seeded demo@smartbills.test (owner, 2 companies) and accountant@smartbills.test (accountant in Nihal Studio). Password for both: smartbills-demo');
+  console.log('Seeded demo@smartbills.test (owner, 2 companies) and accountant@smartbills.test (accountant in Niall Studio). Password for both: smartbills-demo');
 }
 
 main()
