@@ -1172,6 +1172,16 @@ button.kpi:disabled { opacity: 1; }
   .tpl-tab small { display: none; }
   .tpl-stage { padding: 10px; }
 }
+/* phones: drop the inner frame so the invoice isn't boxed in three times */
+@media (max-width: 600px) {
+  .feat.tpl-show { padding: 18px 14px; gap: 14px; }
+  .feat.tpl-show .feat-copy { padding-inline: 4px; }
+  .tpl-stage { background: none; border: 0; padding: 0; }
+  .tpl-stage .paper { box-shadow: 0 6px 20px rgba(10, 12, 20, .18); }
+  /* tabs scroll edge to edge of the card */
+  .tpl-tabs { margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; }
+  .tpl-tabs::-webkit-scrollbar { display: none; }
+}
 .tpl-stack { display: grid; }
 .tpl-layer { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility .4s; }
 .tpl-layer.on { opacity: 1; visibility: visible; }
