@@ -16,7 +16,12 @@ const transport = host
 // railway & co block smtp on cheap plans, brevo's http api gets through
 const brevoKey = process.env.BREVO_API_KEY;
 
-export const mailConfigured = () => !!(brevoKey || transport);
+// gmail api: sends as your own gmail over https. needs an oauth refresh token (see README)
+const gmail = process.env.GMAIL_REFRESH_TOKEN
+  ? { clientId: process.env.GMAIL_CLIENT_ID ?? '', clientSecret: process.env.GMAIL_CLIENT_SECRET ?? '', refreshToken: process.env.GMAIL_REFRESH_TOKEN }
+  : null;
+
+export const mailConfigured = () => !!(gmail || brevoKey || transport);
 
 export interface OutgoingMail {
   from: string;
@@ -54,7 +59,63 @@ async function sendViaBrevo(mail: OutgoingMail) {
   if (!res.ok) throw new Error(`brevo ${res.status}: ${await res.text()}`);
 }
 
+// non-ascii in headers (ä, õ, emoji in a company name) has to be encoded word style
+const word = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
+const addr = (p: { name?: string; email: string }) => {
+  if (!p.name) return p.email;
+  const name = p.name.replace(/["\\\r\n]/g, '');
+  return `${/^[\x20-\x7e]*$/.test(name) ? `"${name}"` : word(name)} <${p.email}>`;
+};
+const addrs = (s?: string) => list(s)?.map(addr).join(', ');
+// base64 bodies wrapped at 76 like the rfc wants
+const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/.{76}/g, '$&\r\n');
+
+export function buildMime(mail: OutgoingMail) {
+  const boundary = `sb_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  const headers = [
+    ['From', addr(party(mail.from))],
+    ['To', addrs(mail.to)],
+    ['Cc', addrs(mail.cc)],
+    // gmail delivers to bcc and drops the header itself
+    ['Bcc', addrs(mail.bcc)],
+    ['Reply-To', mail.replyTo ? addr(party(mail.replyTo)) : undefined],
+    ['Subject', word(mail.subject)],
+    ['MIME-Version', '1.0'],
+    ['Content-Type', `multipart/alternative; boundary="${boundary}"`],
+  ].filter((h): h is [string, string] => !!h[1]);
+  const part = (type: string, body: string) =>
+    `--${boundary}\r\nContent-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(body)}\r\n`;
+  return `${headers.map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n${part('text/plain', mail.text)}${part('text/html', mail.html)}--${boundary}--\r\n`;
+}
+
+let gmailToken: { value: string; until: number } | null = null;
+async function gmailAccessToken() {
+  if (gmailToken && gmailToken.until > Date.now()) return gmailToken.value;
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: gmail!.clientId, client_secret: gmail!.clientSecret, refresh_token: gmail!.refreshToken, grant_type: 'refresh_token' }),
+  });
+  // invalid_grant here = refresh token expired (7 days while the google app is in testing), make a new one
+  if (!res.ok) throw new Error(`gmail token ${res.status}: ${await res.text()}`);
+  const j = (await res.json()) as { access_token: string; expires_in: number };
+  gmailToken = { value: j.access_token, until: Date.now() + (j.expires_in - 60) * 1000 };
+  return gmailToken.value;
+}
+
+async function sendViaGmail(mail: OutgoingMail) {
+  const raw = Buffer.from(buildMime(mail), 'utf8').toString('base64url');
+  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${await gmailAccessToken()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ raw }),
+  });
+  if (res.status === 401) gmailToken = null;
+  if (!res.ok) throw new Error(`gmail ${res.status}: ${await res.text()}`);
+}
+
 export async function sendMail(mail: OutgoingMail) {
+  if (gmail) return sendViaGmail(mail);
   if (brevoKey) return sendViaBrevo(mail);
   if (!transport) {
     console.log(`\n✉  Email (SMTP_HOST not set, printing instead)\nTo: ${mail.to}${mail.cc ? `\nCc: ${mail.cc}` : ''}\nSubject: ${mail.subject}\n\n${mail.text}\n`);

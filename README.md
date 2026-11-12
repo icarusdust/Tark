@@ -37,7 +37,7 @@ npm run dev                           # API on :4100, app on http://localhost:51
 Open http://localhost:5173. Either create an account, or log in with the demo:
 
 - **Email:** `demo@smartbills.test` (owner of two companies)
-- **Email:** `accountant@smartbills.test` (accountant in Niall Studio, to try roles)
+- **Email:** `accountant@smartbills.test` (accountant in Nihal Studio, to try roles)
 - **Password:** `smartbills-demo` for both
 
 Emails you send land in **Mailpit** at http://localhost:8025. Opening one there should load the tracking image, and clicking "View invoice" records a view. The invoice in the app shows both within about 20 seconds.
@@ -191,6 +191,7 @@ Set these in `server/.env`:
 | `DATABASE_URL` | your PostgreSQL connection string |
 | `PUBLIC_URL` | your public https address; used in email links and the tracking image |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | your provider's SMTP (Postmark, Resend, Amazon SES, Mailgun…) |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | send as your own gmail through the gmail api (works where smtp is blocked). set `MAIL_FROM` to that gmail. while the google app is in testing the refresh token lasts 7 days |
 | `BREVO_API_KEY` | send through Brevo's http api instead of smtp (for hosts that block smtp, e.g. railway's cheaper plans). `MAIL_FROM` must be a sender verified in Brevo |
 | `MAIL_FROM` | an address on a domain where you've set up **SPF and DKIM**. Without them, invoices will land in spam. |
 
