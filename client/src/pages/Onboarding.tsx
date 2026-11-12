@@ -8,7 +8,10 @@ import { NumberInput, Swatches, ease } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { companyLines, firstName } from '../lib/format';
 import { rememberCompany } from '../lib/auth';
-import { useCreateCompany, useLogout, useMe, useSetLogo } from '../lib/queries';
+import { keys, useCreateCompany, useLogout, useMe, useSetLogo } from '../lib/queries';
+import { api } from '../lib/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { SetupScreen } from '../components/SetupScreen';
 import { LogoUpload } from '../components/LogoUpload';
 import { BankAccountsEditor, blankAccount } from '../components/BankAccounts';
 import type { PreparedLogo } from '../lib/image';
@@ -37,6 +40,9 @@ export function Onboarding() {
   const [dir, setDir] = useState(1);
   const [form, setForm] = useState<CompanyFields>(() => ({ ...defaultCompanyFields(), bankAccounts: [blankAccount()] }));
   const [error, setError] = useState('');
+  // null = form, number = setup screen on that step
+  const [stage, setStage] = useState<number | null>(null);
+  const qc = useQueryClient();
 
   const set = <K extends keyof CompanyFields>(k: K, v: CompanyFields[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -52,35 +58,68 @@ export function Onboarding() {
     setStep(next);
   };
 
-  const finish = () => {
+  const setupSteps = [
+    { label: 'Creating your company' },
+    ...(logo ? [{ label: 'Adding your logo' }] : []),
+    { label: `Setting up numbering from ${formatInvoiceNumber(form.prefix, form.nextNumber)}` },
+    { label: 'Drafting your first invoice' },
+  ];
+
+  // everything the invoice page needs is loaded behind the animation, so it opens instantly
+  const finish = async () => {
     if (!form.name.trim()) return go(0);
-    create.mutate(
-      { ...form, name: form.name.trim() },
-      {
-        onSuccess: async (c) => {
-          rememberCompany(c.id);
-          if (logo) {
-            try {
-              await uploadLogo.mutateAsync({ logo, cid: c.id });
-            } catch (e) {
-              toast(`${c.name} is ready, but the logo didn’t upload: ${(e as Error).message} Add it on the Company page.`);
-            }
-          }
-          toast(`${c.name} is ready. Here’s your first invoice.`);
-          navigate(`/app/${c.id}/invoices`, { replace: true });
-        },
-        onError: (e) => {
-          setError(e.message);
-          void shake.start({ x: [0, -10, 10, -6, 6, 0], transition: { duration: 0.42 } });
-        },
-      },
-    );
+    setError('');
+    setStage(0);
+    // each step shows for a beat even when the server is quick
+    const beat = <T,>(p: Promise<T>) => Promise.all([p, new Promise((r) => setTimeout(r, 650))]).then(([v]) => v);
+    let at = 0;
+    const next = () => setStage(++at);
+
+    let c: Company;
+    try {
+      c = await beat(create.mutateAsync({ ...form, name: form.name.trim() }));
+    } catch (e) {
+      setStage(null);
+      setError((e as Error).message);
+      void shake.start({ x: [0, -10, 10, -6, 6, 0], transition: { duration: 0.42 } });
+      return;
+    }
+    rememberCompany(c.id);
+    next();
+
+    if (logo) {
+      try {
+        await beat(uploadLogo.mutateAsync({ logo, cid: c.id }));
+      } catch (e) {
+        toast(`${c.name} is ready, but the logo didn’t upload: ${(e as Error).message} Add it on the Company page.`);
+      }
+      next();
+    }
+
+    try {
+      await beat(Promise.all([
+        qc.prefetchQuery({ queryKey: keys.company(c.id), queryFn: () => api.companies.get(c.id) }),
+        qc.prefetchQuery({ queryKey: keys.clients(c.id), queryFn: () => api.clients.list(c.id) }),
+        qc.prefetchQuery({ queryKey: keys.items(c.id), queryFn: () => api.items.list(c.id) }),
+      ]));
+      next();
+      const inv = await beat(api.invoices.create(c.id, null));
+      qc.setQueryData(keys.invoice(c.id, inv.id), inv);
+      await qc.prefetchQuery({ queryKey: keys.invoices(c.id), queryFn: () => api.invoices.list(c.id) });
+      next();
+      await new Promise((r) => setTimeout(r, 900)); // let the stamp land
+      toast(`${c.name} is ready. Here’s your first invoice.`);
+      navigate(`/app/${c.id}/invoices/${inv.id}`, { replace: true });
+    } catch {
+      // company exists, the invoices page will start the draft itself
+      navigate(`/app/${c.id}/invoices`, { replace: true });
+    }
   };
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (step < STEPS.length - 1) go(step + 1);
-    else finish();
+    else void finish();
   };
 
   const text = (k: keyof CompanyFields, label: string, opts: { full?: boolean; rows?: number; mono?: boolean; auto?: string; ph?: string } = {}) => (
@@ -100,7 +139,7 @@ export function Onboarding() {
 
   const pages: ReactNode[] = [
     <div className="grid2" key="s0">
-      {text('name', 'Business name', { full: true, auto: 'organization', ph: 'e.g. Niall Studio OÜ' })}
+      {text('name', 'Business name', { full: true, auto: 'organization', ph: 'e.g. Nihal Studio OÜ' })}
       <div className="full"><span className="lbl-plain">Logo (optional)</span><LogoUpload value={logo?.dataUrl ?? null} onChange={setLogo} /></div>
       {text('regNo', 'Registry code')}
       {text('vatNo', 'VAT number')}
@@ -146,6 +185,11 @@ export function Onboarding() {
 
   return (
     <div className="onb">
+      <AnimatePresence>
+        {stage !== null && (
+          <SetupScreen name={form.name.trim()} accent={ACCENTS[form.accent]} logo={logo?.dataUrl ?? null} steps={setupSteps} stage={stage} />
+        )}
+      </AnimatePresence>
       <header className="onb-bar">
         <Link to={adding ? '/app' : '/'} className="brand"><div className="mark" aria-hidden="true">S</div><h1>SmartBills</h1></Link>
         <div className="right">
@@ -211,8 +255,8 @@ export function Onboarding() {
               {step > 0 && <button type="button" className="btn ghost" onClick={() => go(step - 1)}>Back</button>}
               <span className="grow" />
               {step === 1 && <button type="button" className="btn ghost" onClick={() => go(2)}>Skip for now</button>}
-              <motion.button type="submit" className="btn primary" disabled={create.isPending || uploadLogo.isPending} whileTap={{ scale: 0.97 }}>
-                {step < STEPS.length - 1 ? 'Continue' : create.isPending ? 'Creating…' : 'Create company'}
+              <motion.button type="submit" className="btn primary" disabled={stage !== null} whileTap={{ scale: 0.97 }}>
+                {step < STEPS.length - 1 ? 'Continue' : 'Create company'}
               </motion.button>
             </div>
           </motion.form>
