@@ -56,8 +56,8 @@ async function main() {
 
   const [northwind, lumi, kask] = await Promise.all([
     prisma.client.create({ data: { companyId: cid, name: 'Northwind Roasters', contact: 'Maarja Kask', email: 'accounts@northwind.example', address: 'Kalamaja 4\n10415 Tallinn', vat: 'EE100200300' } }),
-    prisma.client.create({ data: { companyId: cid, name: 'Lumi Bakery', contact: 'Jonas Lepp', email: 'hello@lumi.example', address: 'Telliskivi 60a\n10412 Tallinn' } }),
-    prisma.client.create({ data: { companyId: cid, name: 'Kask & Partners', contact: 'Eva Tamm', email: 'office@kaskpartners.example', address: 'Narva mnt 7\n10117 Tallinn', vat: 'EE101010101', language: 'et' } }),
+    prisma.client.create({ data: { companyId: cid, name: 'Sun Bakery', contact: 'Jonas Lepp', email: 'hello@lumi.example', address: 'Telliskivi 60a\n10412 Tallinn' } }),
+    prisma.client.create({ data: { companyId: cid, name: 'Niall & Partners', contact: 'Eva Tamm', email: 'office@kaskpartners.example', address: 'Narva mnt 7\n10117 Tallinn', vat: 'EE101010101', language: 'et' } }),
   ]);
 
   const itemDefs = [
@@ -179,7 +179,7 @@ async function main() {
 
   // accountant in niall studio
   const accountant = await prisma.user.create({
-    data: { name: 'Mari Raamat', email: 'accountant@smartbills.test', passwordHash: await hashPassword('smartbills-demo') },
+    data: { name: 'Niall Raamat', email: 'accountant@smartbills.test', passwordHash: await hashPassword('smartbills-demo') },
   });
   await prisma.companyMember.create({ data: { companyId: studio.id, userId: accountant.id, role: 'accountant' } });
 

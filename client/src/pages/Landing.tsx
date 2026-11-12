@@ -22,7 +22,7 @@ const demoFrom: Company = {
   iban: 'EE47 7700 7710 0123 4567',
   bankAccounts: [{ id: 'lhv', bank: 'LHV Pank', iban: 'EE47 7700 7710 0123 4567', swift: 'LHVBEE22' }],
 };
-const demoTo: ClientSnapshot = { id: null, kind: 'company', name: 'Kask & Partners', contact: 'Eva Tamm', email: 'office@kaskpartners.example', address: 'Narva mnt 7\n10117 Tallinn', vat: 'EE101010101', language: 'et' };
+const demoTo: ClientSnapshot = { id: null, kind: 'company', name: 'Niall & Partners', contact: 'Eva Tamm', email: 'office@kaskpartners.example', address: 'Narva mnt 7\n10117 Tallinn', vat: 'EE101010101', language: 'et' };
 const demoLines = [
   { id: 'a', itemId: null, description: 'Brand identity workshop', qty: 1, rateCents: 120000, parentId: null },
   { id: 'b', itemId: null, description: 'Menu design, per page', qty: 3, rateCents: 35000, parentId: null },
@@ -71,7 +71,7 @@ function HeroDemo() {
           >
             <span className="notif-icon"><Eye /></span>
             <span>
-              <b>Kask & Partners opened INV-2026-014</b>
+              <b>Niall & Partners opened INV-2026-014</b>
               <small>Just now, office@kaskpartners.example</small>
             </span>
           </motion.div>
@@ -214,7 +214,7 @@ function Lifecycle() {
                   {stage.note === 'opened' && (
                     <>
                       <span className="notif-icon"><Eye /></span>
-                      <span><b>Kask & Partners opened INV-2026-014</b><small>2 minutes ago, on iPhone</small></span>
+                      <span><b>Niall & Partners opened INV-2026-014</b><small>2 minutes ago, on iPhone</small></span>
                     </>
                   )}
                   {stage.note === 'reminder' && (
@@ -308,8 +308,8 @@ function OverviewShot() {
         </div>
       </div>
       <motion.div className="shot-list" variants={stagger(0.12, 0.9)}>
-        <motion.div variants={slideIn}><b>Kask & Partners</b><span className="late">9 days late</span><span className="mono">€1,240.00</span></motion.div>
-        <motion.div variants={slideIn}><b>Lumi Bakery</b><span className="late">3 days late</span><span className="mono">€550.80</span></motion.div>
+        <motion.div variants={slideIn}><b>Niall & Partners</b><span className="late">9 days late</span><span className="mono">€1,240.00</span></motion.div>
+        <motion.div variants={slideIn}><b>Sun Bakery</b><span className="late">3 days late</span><span className="mono">€550.80</span></motion.div>
         <motion.div variants={slideIn}><b>Northwind Roasters</b><span>Due Friday</span><span className="mono">€2,790.00</span></motion.div>
       </motion.div>
     </motion.div>
@@ -360,7 +360,7 @@ function CreditArt() {
 }
 
 function TeamArt() {
-  const rows: [string, string, string][] = [['Nihal', 'Owner', 'owner'], ['Mari Raamat', 'Accountant', 'accountant'], ['Jonas', 'Viewer', 'viewer']];
+  const rows: [string, string, string][] = [['Nihal', 'Owner', 'owner'], ['Niall Raamat', 'Accountant', 'accountant'], ['Jonas', 'Viewer', 'viewer']];
   const play = usePlay();
   return (
     <motion.div className="art art-team" {...play} variants={stagger(0.18)}>
@@ -553,7 +553,7 @@ function HistoryArt() {
   const play = usePlay();
   return (
     <motion.div className="art art-history" {...play} variants={stagger(0.35, 0.15)}>
-      {[['Mari Raamat', 'sent', 'INV-2026-014'], ['SmartBills', 'sent a payment reminder for', 'INV-2026-009'], ['Nihal', 'updated company details', '']].map(([a, b, c]) => (
+      {[['Niall Raamat', 'sent', 'INV-2026-014'], ['SmartBills', 'sent a payment reminder for', 'INV-2026-009'], ['Nihal', 'updated company details', '']].map(([a, b, c]) => (
         <motion.div key={a + b} className="art-line" variants={slideIn}>
           <motion.i variants={pop} /><span><b>{a}</b> {b}{c && <> <b>{c}</b></>}</span>
         </motion.div>
