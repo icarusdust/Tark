@@ -139,7 +139,7 @@ export function Onboarding() {
 
   const pages: ReactNode[] = [
     <div className="grid2" key="s0">
-      {text('name', 'Business name', { full: true, auto: 'organization', ph: 'e.g. Nihal Studio OÜ' })}
+      {text('name', 'Business name', { full: true, auto: 'organization', ph: 'e.g. Niall Studio OÜ' })}
       <div className="full"><span className="lbl-plain">Logo (optional)</span><LogoUpload value={logo?.dataUrl ?? null} onChange={setLogo} /></div>
       {text('regNo', 'Registry code')}
       {text('vatNo', 'VAT number')}
